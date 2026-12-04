@@ -1,0 +1,16 @@
+{
+  "name": "Esp32TinyScheduler",
+  "version": "1.0.0",
+  "description": "Cooperative, serialized task scheduler for loop() on ESP32 (Arduino): named tasks with interval, RELAXED/ACCURATE mode, run condition, per-task runtime statistics, serial table, HTML table and key=value report.",
+  "keywords": "esp32, scheduler, task, cooperative, statistics",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CharlyTheBrave/lib_03_esp32_tiny_scheduler.git"
+  },
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "build": {
+    "srcDir": "src"
+  }
+}
