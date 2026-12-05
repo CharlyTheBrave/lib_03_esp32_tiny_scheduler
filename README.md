@@ -16,27 +16,29 @@ If you need more or different features, have a look at other schedulers on GitHu
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Cooperative scheduling | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Named tasks | ✓ | ✓ | ✓ | — | — | — | — |
+| Lambda callbacks with captures | ✓ | — | ✓ | ✓ | — | — | ✓ |
 | Name-based task access | ✓ | — | ? | — | — | — | — |
 | Microsecond intervals | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ |
+| Per-task runtime statistics | ✓ | ✓ | ✓ | Partial | — | — | ? |
+| External runtime profiling | ✓ | — | ? | — | — | — | — |
+| HTML statistics output | ✓ | — | — | — | — | — | — |
+| Individual execution conditions | ✓ | — | ✓ | Indirect | — | — | Indirect |
+| One-shot tasks | ✓ | — | ✓ | ✓ | ✓ | ? | ✓ |
+| Event-driven execution | *1 | — | Indirect | ✓ | — | — | ✓ |
+| Catch-up of missed intervals | ✓ | — | ? | ✓ | — | ? | ? |
+| Task removal | Set interval 0 | ✓ | ✓ | ✓ | ✓ | ? | ✓ |
+| Multiple timing modes | ✓ | Groups | ? | ✓ | — | ? | ? |
 | Multiple scheduler instances | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Static memory allocation | — | ✓ | ? | ✓ | ✓ | ✓ | ? |
-| One-shot tasks | — | — | ✓ | ✓ | ✓ | ? | ✓ |
 | Limited number of iterations | — | — | — | ✓ | Via callback | ? | ? |
-| Task removal | — | ✓ | ✓ | ✓ | ✓ | ? | ✓ |
-| Individual execution conditions | ✓ | — | ✓ | Indirect | — | — | Indirect |
-| Lambda callbacks with captures | ✓ | — | ✓ | ✓ | — | — | ✓ |
 | Task priorities | — | Groups | — | ✓ | — | ✓ | — |
-| Multiple timing modes | ✓ | Groups | ? | ✓ | — | ? | ? |
-| Catch-up of missed intervals | ✓ | — | ? | ✓ | — | ? | ? |
-| Event-driven execution | — | — | Indirect | ✓ | — | — | ✓ |
-| Per-task runtime statistics | ✓ | ✓ | ✓ | Partial | — | — | ? |
 | Runtime histograms | — | — | ✓ | — | — | — | — |
-| HTML statistics output | ✓ | — | — | — | — | — | — |
 | JSON statistics output | — | — | ✓ | — | — | — | — |
-| External runtime profiling | ✓ | — | ? | — | — | — | — |
 | Optional FreeRTOS runner | — | ✓ | ✓ | — | — | — | — |
 | FreeRTOS runner core affinity | — | — | ✓ | — | — | — | — |
 | Thread-safe task registration | — | — | ? | Optional | — | ? | ✓ |
+
+*1 see working example for triggering from ISR or other RTOS task below
 
 ### Compared Libraries
 
@@ -61,7 +63,7 @@ library versions.
 The comparison is intended to highlight architectural differences and
 available features rather than establish a performance ranking.
 
-**Last comparison:** December 2026
+**Last comparison:** Created by ChatGPT in December 2026
 
 ## When to use the Esp32TinyScheduler
 
@@ -82,7 +84,7 @@ Processing the result of an ISR, such as the pulse count, can usually go into a 
 - No semaphores, locks or `volatile` between tasks: each task finishes before the next one starts.
 - Runtime statistics per task: run count, min/max/total runtime and % CPU.
 
-**Limitation:** every task blocks everything else until it returns. As with RTOS tasks and ISRs, split long-running work into shorter steps that are called more often.
+**Limitation:** every task called in loop() blocks all other tasks until it returns. As with RTOS tasks and ISRs, split long-running work into shorter steps that are called more often. As for my own projects you may find out that typically there is just a few lines of code per application that need to run in an exakt timing (like switching off a LED so it has the right blink frequency) or need to be triggered by an event (like counting pulses on a line). Wifi, Serial, BLE and alike are all dealt with in separate RTOS tasks and most use cases can take their time interacting with these servcices through the data buffers they need anyways.
 
 ## Installation (PlatformIO)
 
@@ -164,11 +166,63 @@ void startMeasurement() {
 
 The run condition still applies: if it returns `false` at that moment, the trigger is used up without a run.
 
+### A task that changes its own schedule
+
+`runScheduler()` plans a task's next run before it calls the task. A call inside the task to `triggerTask()`, `triggerTaskDelayed()`, `resetTask()` or `setTaskInterval()` for the same task therefore replaces that plan. A one-shot task can re-trigger itself, e.g. to poll until a result is ready:
+
+```cpp
+void readPowerMonitor() {
+  if (!ina226.isConversionReady()) {
+    triggerTaskDelayed("readPowerMonitor", 500);   // not ready yet: try once more in 0.5 ms
+    return;
+  }
+  power = ina226.getPower();
+}
+```
+
+A task that triggers itself with `triggerTask()` runs again on the next pass, not in the same one.
+
+### Triggering a task from an ISR or another core
+
+The helpers such as `triggerTask()` are **not thread-safe**. To start a task from an ISR, an RTOS task or a callback on the other core, use an atomic flag and a run condition instead. This approach needs no change to the scheduler:
+
+```cpp
+#include <atomic>
+
+std::atomic<bool> displayDirty{false};
+
+void updateDisplay() {
+  displayDirty.store(false, std::memory_order_relaxed);   // reset first: an event during drawing triggers another run
+  drawDisplay();
+}
+
+void setup() {
+  scheduleTask("display", updateDisplay, 10000, RELAXED,   // check every 10 ms
+               [](){ return displayDirty.load(std::memory_order_relaxed); });
+}
+
+// in the ISR, RTOS task or callback:
+displayDirty.store(true, std::memory_order_relaxed);
+```
+
+Instead of resetting the flag in the task, the condition can read and reset it in one step; the task then needs no knowledge of the flag:
+
+```cpp
+scheduleTask("display", drawDisplay, 10000, RELAXED,
+             [](){ return displayDirty.exchange(false, std::memory_order_relaxed); });
+```
+
+Properties of this pattern:
+- Several events before the next check result in one run.
+- As with all other schedules: the interval defines how often the condition (here the atomic boolean flag) is checked. It is also the minimum time between two runs, so it limits, for example, the display refresh rate. The task needs an interval greater than 0; with interval 0 the condition is never checked.
+- The reaction time is up to one interval plus the runtime of other tasks.
+- The flag only signals "something changed". The data itself (e.g. temperature and humidity written by another core) is not protected by it: the task may read a mix of old and new values. If that matters, protect the data separately, e.g. with a critical section or a FreeRTOS queue.
+
 ### Rules
 
 - A task may register other tasks.
 - Tasks cannot be removed; disable them with `setTaskInterval(name, 0)`. This also cancels a pending trigger, but a later `triggerTask()` runs the task again.
-- The helpers are not thread-safe. Call them from `loop()` or from tasks only, not from another core, an RTOS task or an ISR.
+- The helpers are not thread-safe. Call them from `loop()` or from tasks only, not from another core, an RTOS task or an ISR. To trigger a task from there, see [Triggering a task from an ISR or another core](#triggering-a-task-from-an-isr-or-another-core).
 - Exception: `recordTaskRuntime()` may be called from a callback or RTOS task, as in the dummy-task example below. It only changes the statistics of that one task. If it runs at the same moment as a statistics output, one measurement may be counted incompletely; nothing else is affected. Do not call it from an ISR.
 
 ## Statistics and output
@@ -200,8 +254,7 @@ reportSchedulerState([](const char* line){ writeEncodedFrame(Serial, "SCH", line
 
 ## Most valuable future enhancements
 
-- Must have: Add option for running *really* critical tasks as RTOS-Runner tasks (Critical TS and Mycila have it - required for nicely timed LED-Blinking - the only critical task I came across so far in my projects)
-- Must have: One shot option - although  
-- Nice-to-have: Static memory usage (although not a huge issue without the typical 10-20 tasks of larger applications)
+- Must have: Add option for running *really* critical tasks as RTOS-Runner tasks and pin it to a core (Critical TS and Mycila have it - required for nicely timed LED-Blinking - the only time critical task I came across so far in my projects ;-)
+- Nice-to-have: Static memory usage (although not a huge issue with the typical 10-20 tasks of larger applications and "removing" tasks by setting interval = 0)
 
 

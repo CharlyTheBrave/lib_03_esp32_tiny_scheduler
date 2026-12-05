@@ -26,6 +26,18 @@ void processTask(ScheduledTask& task, uint64_t now) {
                             : (task.interval != 0 && (now > task.lastRun) && ((now - task.lastRun) > task.interval));
     if (!due) return;
 
+    // Plan the next run BEFORE calling condition and task, so the task can override it, e.g. trigger itself again
+    // with triggerTask() / triggerTaskDelayed(), or call resetTask() / setTaskInterval().
+    task.nextRunAt = 0;
+    if (task.mode == ACCURATE) {
+        // After a forced run, restart the grid at this pass. Adding the interval to an old lastRun would make the
+        // task run on every pass until it has caught up.
+        task.lastRun = forced ? now : task.lastRun + task.interval;
+    } else {
+        task.lastRun = now;
+    }
+    const uint64_t plannedLastRun = task.lastRun;
+
     if (task.condition()) {
         if (task.runtimeStatistics) {
             const uint64_t start = nowUS();
@@ -36,12 +48,8 @@ void processTask(ScheduledTask& task, uint64_t now) {
         }
     }
 
-    task.nextRunAt = 0;
-    if (task.mode == ACCURATE) {
-        // After a forced run, restart the grid at this pass. Adding the interval to an old lastRun would make the
-        // task run on every pass until it has caught up.
-        task.lastRun = forced ? now : task.lastRun + task.interval;
-    } else {
+    // RELAXED counts the interval from the end of the run - unless the task changed its own schedule.
+    if (task.mode != ACCURATE && task.nextRunAt == 0 && task.lastRun == plannedLastRun) {
         task.lastRun = nowUS();
     }
 }
