@@ -93,7 +93,7 @@ lib_deps =
   https://github.com/CharlyTheBrave/lib_03_esp32_tiny_scheduler.git
 ```
 
-To pin a version, append the tag, e.g. `.git#v1.0.0`. While working on the library itself, use the local folder instead: `symlink://../lib_03_esp32_tiny_scheduler` (path relative to the project).
+To pin a version, append the tag, e.g. `.git#v0.1.0`. While working on the library itself, use the local folder instead: `symlink://../lib_03_esp32_tiny_scheduler` (path relative to the project).
 
 ## Usage
 

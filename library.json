@@ -1,6 +1,6 @@
 {
   "name": "Esp32TinyScheduler",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Cooperative, serialized task scheduler for loop() on ESP32 (Arduino): named tasks with interval, RELAXED/ACCURATE mode, run condition, per-task runtime statistics, serial table, HTML table and key=value report.",
   "keywords": "esp32, scheduler, task, cooperative, statistics",
   "repository": {

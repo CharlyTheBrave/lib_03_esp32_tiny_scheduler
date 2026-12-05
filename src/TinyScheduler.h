@@ -8,7 +8,7 @@
 #include <list>
 #include <string>
 
-#define TINYSCHEDULER_VERSION "1.0.0"
+#define TINYSCHEDULER_VERSION "0.1.0"
 
 // ---------- Scheduler modes ----------
 constexpr uint8_t RELAXED  = 0;   // next run: time the task finished + interval
