@@ -19,11 +19,11 @@ uint64_t nowUS() {
 }
 
 void processTask(ScheduledTask& task, uint64_t now) {
-    if (task.interval == 0) return;                          // disabled
-
+    // A forced run (triggerTask / triggerTaskDelayed) also happens with interval 0: that makes a one-shot task.
+    // Interval 0 only stops the regular runs.
     const bool forced = (task.nextRunAt != 0);
     const bool due = forced ? (now >= task.nextRunAt)
-                            : ((now > task.lastRun) && ((now - task.lastRun) > task.interval));
+                            : (task.interval != 0 && (now > task.lastRun) && ((now - task.lastRun) > task.interval));
     if (!due) return;
 
     if (task.condition()) {
@@ -92,25 +92,11 @@ bool triggerTask(const std::string& name) {
     return true;
 }
 
-bool runTaskIn(const std::string& name, uint64_t delayUS) {
+bool triggerTaskDelayed(const std::string& name, uint64_t delayUS) {
     ScheduledTask* task = findTask(name);
     if (!task) return false;
     const uint64_t at = nowUS() + delayUS;
     task->nextRunAt = at ? at : 1;
-    return true;
-}
-
-bool triggerTaskDelayed(const std::string& name, long long delayUS) {
-    ScheduledTask* task = findTask(name);
-    if (!task) return false;
-    const uint64_t now = nowUS();
-    if (delayUS >= 0) {
-        task->lastRun = now + static_cast<uint64_t>(delayUS);
-    } else {
-        const uint64_t back = static_cast<uint64_t>(-delayUS);
-        task->lastRun = (back < now) ? now - back : 0;
-    }
-    task->nextRunAt = 0;
     return true;
 }
 
@@ -141,15 +127,6 @@ void recordTaskRuntime(ScheduledTask* task, uint64_t runtimeUS) {
     if (runtimeUS > task->maxRuntime) task->maxRuntime = runtimeUS;
 }
 
-void resetSchedulerStatistics() {
-    for (auto& task : scheduler) {
-        task.runCount = 0;
-        task.totalRuntime = 0;
-        task.minRuntime = UINT64_MAX;
-        task.maxRuntime = 0;
-    }
-}
-
 double taskCpuPercent(const ScheduledTask& task, uint64_t uptimeUS) {
     if (uptimeUS == 0) return 0.0;
     return (static_cast<double>(task.totalRuntime) / static_cast<double>(uptimeUS)) * 100.0;
@@ -172,7 +149,7 @@ void printSchedulerTable(Print& out) {
     double totalCpu = 0.0;
     for (const auto& t : scheduler) {
         out.printf("%-24.24s %12.1f %4s ", t.name.c_str(), t.interval / 1000.0,
-                   t.interval == 0 ? "off" : (t.mode == ACCURATE ? "A" : "R"));
+                   t.mode == ACCURATE ? "A" : "R");
         if (t.runtimeStatistics && t.runCount > 0) {
             const double cpu = taskCpuPercent(t, uptime);
             totalCpu += cpu;

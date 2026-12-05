@@ -18,9 +18,9 @@ constexpr uint8_t ACCURATE = 1;   // next run: last scheduled time + interval (k
 struct ScheduledTask {
     std::string name;                   // Unique task name
     std::function<void()> func;         // The task function
-    uint64_t interval;                  // Interval in µs, 0 = disabled
+    uint64_t interval;                  // Interval in µs, 0 = no regular runs (only triggered ones: one-shot)
     uint64_t lastRun;                   // Last (scheduled) run timestamp in µs
-    uint64_t nextRunAt = 0;             // If != 0: run as soon as esp_timer_get_time() >= nextRunAt (set by triggerTask / runTaskIn)
+    uint64_t nextRunAt = 0;             // If != 0: run as soon as esp_timer_get_time() >= nextRunAt (set by triggerTask / triggerTaskDelayed)
     uint8_t mode;                       // RELAXED / ACCURATE
     std::function<bool()> condition;    // Run condition
     bool runtimeStatistics = false;     // Enable profiling for this task
@@ -60,16 +60,14 @@ void runScheduler();
 // ---------- Helpers (return false if no task has that name) ----------
 ScheduledTask* findTask(const std::string& name);                     // pointer to the task, nullptr if unknown
 bool triggerTask(const std::string& name);                            // run on the next runScheduler() pass
-bool runTaskIn(const std::string& name, uint64_t delayUS);            // run once exactly delayUS from now, then continue with the normal interval
-bool triggerTaskDelayed(const std::string& name, long long delayUS);  // postpone: next run at now + delayUS + interval
-bool resetTask(const std::string& name);                              // restart the interval: next run at now + interval
-bool setTaskInterval(const std::string& name, uint64_t newIntervalUS);// change interval, next run at now + newInterval; 0 disables the task
+bool triggerTaskDelayed(const std::string& name, uint64_t delayUS);   // run once delayUS from now, then continue with the normal interval
+bool resetTask(const std::string& name);                              // restart the interval: next run at now + interval (calling it repeatedly keeps a watchdog task from running)
+bool setTaskInterval(const std::string& name, uint64_t newIntervalUS);// change interval, next run at now + newInterval; 0 disables the task and cancels a pending trigger
 
 // ---------- Statistics ----------
 // Adds one measured run to a task's statistics. Use it for a "dummy" task (interval 0) whose work
 // happens elsewhere, e.g. in a callback or ISR. Safe to call with nullptr.
 void recordTaskRuntime(ScheduledTask* task, uint64_t runtimeUS);
-void resetSchedulerStatistics();                                      // clears the statistics of all tasks
 double taskCpuPercent(const ScheduledTask& task, uint64_t uptimeUS);  // share of uptime spent in the task, in %
 
 // ---------- Output ----------
