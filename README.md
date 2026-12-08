@@ -93,7 +93,7 @@ lib_deps =
   https://github.com/CharlyTheBrave/lib_03_esp32_tiny_scheduler.git
 ```
 
-To pin a version, append the tag, e.g. `.git#v0.1.0`. While working on the library itself, use the local folder instead: `symlink://../lib_03_esp32_tiny_scheduler` (path relative to the project).
+To pin a version, append the tag, e.g. `.git#v0.2.1`. While working on the library itself, use the local folder instead: `symlink://../lib_03_esp32_tiny_scheduler` (path relative to the project).
 
 ## Usage
 
@@ -230,7 +230,8 @@ Properties of this pattern:
 | Function | Output |
 |---|---|
 | `printSchedulerTable(Serial)` | Text table with interval, mode, runs, min/max/total ms and CPU % per task. |
-| `schedulerHtmlTable()` | `String` with an HTML `<table>` and a "Total CPU%" line, for a web status page. |
+| `schedulerHtmlTable(out)` | Streams an HTML `<table>` and a "Total CPU%" line into any `Print` (e.g. a chunked web response), for a web status page. Needs no heap for the table. |
+| `schedulerHtmlTable()` | The same as a `String` (built in memory, about 160 bytes per task). |
 | `reportSchedulerState(writeLine)` | Key=value lines (`BEGIN,…` / `NAME=…,INTUS=…,…` / `END,TCPUX10000=…`), compatible with the Womautomation `SCH` frames. |
 | `recordTaskRuntime(task, us)` | Adds a measurement to a task's statistics, e.g. for a dummy task (interval 0) whose work runs in a callback. |
 | `taskCpuPercent(task, uptimeUS)` | Share of uptime spent in the task, in %. |

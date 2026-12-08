@@ -8,7 +8,7 @@
 #include <list>
 #include <string>
 
-#define TINYSCHEDULER_VERSION "0.1.0"
+#define TINYSCHEDULER_VERSION "0.2.1"
 
 // ---------- Scheduler modes ----------
 constexpr uint8_t RELAXED  = 0;   // next run: time the task finished + interval
@@ -75,6 +75,9 @@ double taskCpuPercent(const ScheduledTask& task, uint64_t uptimeUS);  // share o
 void printSchedulerTable(Print& out);
 
 // HTML <table> plus a "Total CPU%" line (<div class='info'>), for a web statistics page.
+// The Print& variant streams the table piece by piece (e.g. into a chunked web response) and needs
+// no heap for the whole table; the String variant builds it in memory (about 160 bytes per task).
+void schedulerHtmlTable(Print& out);
 String schedulerHtmlTable();
 
 // Machine-readable key=value lines (format of the Womautomation "SCH" frames):

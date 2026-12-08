@@ -170,38 +170,59 @@ void printSchedulerTable(Print& out) {
     out.printf("Total CPU %% used by tasks: %.4f %%\n", totalCpu);
 }
 
-String schedulerHtmlTable() {
+void schedulerHtmlTable(Print& out) {
     const uint64_t uptime = nowUS();
-    String html;
-    html.reserve(256 + scheduler.size() * 160);
+    char cell[96];   // one table row part at a time - no heap
 
-    html += F("<table><tr>"
-              "<th>Name</th><th>Interval (ms)</th>"
-              "<th>Run Count</th><th>Min (ms)</th><th>Max (ms)</th><th>Total (ms)</th><th>CPU %</th>"
-              "</tr>");
+    out.print(F("<table><tr>"
+                "<th>Name</th><th>Interval (ms)</th>"
+                "<th>Run Count</th><th>Min (ms)</th><th>Max (ms)</th><th>Total (ms)</th><th>CPU %</th>"
+                "</tr>"));
 
     double totalCpu = 0.0;
     if (scheduler.empty()) {
-        html += F("<tr><td colspan='7'><i>No scheduled tasks</i></td></tr>");
+        out.print(F("<tr><td colspan='7'><i>No scheduled tasks</i></td></tr>"));
     }
     for (const auto& t : scheduler) {
-        html += "<tr><td>" + String(t.name.c_str()) + "</td>";
-        html += "<td>" + String(t.interval / 1000.0, 1) + "</td>";
+        out.print(F("<tr><td>"));
+        out.print(t.name.c_str());
+        snprintf(cell, sizeof(cell), "</td><td>%.1f</td>", t.interval / 1000.0);
+        out.print(cell);
         if (t.runtimeStatistics && t.runCount > 0) {
             const double cpu = taskCpuPercent(t, uptime);
             totalCpu += cpu;
-            html += "<td>" + String(t.runCount) + "</td>";
-            html += "<td>" + String(t.minRuntime / 1000.0, 3) + "</td>";
-            html += "<td>" + String(t.maxRuntime / 1000.0, 3) + "</td>";
-            html += "<td>" + String(t.totalRuntime / 1000.0, 3) + "</td>";
-            html += "<td>" + String(cpu, 4) + "</td>";
+            snprintf(cell, sizeof(cell), "<td>%" PRIu32 "</td><td>%.3f</td><td>%.3f</td>",
+                     t.runCount, t.minRuntime / 1000.0, t.maxRuntime / 1000.0);
+            out.print(cell);
+            snprintf(cell, sizeof(cell), "<td>%.3f</td><td>%.4f</td>", t.totalRuntime / 1000.0, cpu);
+            out.print(cell);
         } else {
-            html += F("<td colspan='5'><i>Profiling off or no data yet</i></td>");
+            out.print(F("<td colspan='5'><i>Profiling off or no data yet</i></td>"));
         }
-        html += "</tr>";
+        out.print(F("</tr>"));
     }
-    html += F("</table>");
-    html += "<div class='info'>Total CPU% used with tasks: " + String(totalCpu, 4) + " %</div>";
+    out.print(F("</table>"));
+    snprintf(cell, sizeof(cell), "<div class='info'>Total CPU%% used with tasks: %.4f %%</div>", totalCpu);
+    out.print(cell);
+}
+
+namespace {
+// Print that appends to a String - lets the String variant reuse the streaming one.
+class StringPrint : public Print {
+ public:
+    explicit StringPrint(String& s) : _s(s) {}
+    size_t write(uint8_t c) override { _s += (char)c; return 1; }
+    size_t write(const uint8_t* buf, size_t size) override { _s.concat((const char*)buf, size); return size; }
+ private:
+    String& _s;
+};
+}  // namespace
+
+String schedulerHtmlTable() {
+    String html;
+    html.reserve(256 + scheduler.size() * 160);
+    StringPrint out(html);
+    schedulerHtmlTable(out);
     return html;
 }
 
